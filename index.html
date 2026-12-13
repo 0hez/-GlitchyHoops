@@ -2574,10 +2574,37 @@ upd=function(dt){const r=_u(dt);if(H.down&&(S!=='dk'||dk!==H.dk))H.down=false;re
    let gp=pads.find(p=>p&&p.connected);
    if(!gp){if(window.GH_REMOTE_ACTIVE)return;state.index=-1;badge.textContent='DUALSENSE: CONNECT + PRESS ANY BUTTON';badge.className='';reset();return}
    if(state.index!==gp.index){state.index=gp.index;state.prev=[];badge.textContent='DUALSENSE CONNECTED · LEFT STICK TO MOVE';badge.className='connected'}
-   // Standard Gamepad mapping used by most browsers for DualSense controllers.
+   // PS5 menu navigation: the custom #xm menu is not handled by the gameplay bindings.
    const ax=dead(gp.axes[0]||0), ay=dead(gp.axes[1]||0);
+   const menu=document.getElementById('mm'), menuUI=document.getElementById('xm');
+   const menuIsOpen=!!(menu&&menuUI&&getComputedStyle(menu).display!=='none');
+   if(menuIsOpen){
+     const tabs=Array.from(menuUI.querySelectorAll('#xtabs button'));
+     const subs=Array.from(menuUI.querySelectorAll('#xsub button'));
+     const visible=b=>b&&b.getClientRects().length&&getComputedStyle(b).visibility!=='hidden';
+     let tabIndex=Math.max(0,tabs.findIndex(b=>b.classList.contains('on')));
+     let focus=document.activeElement;
+     let group= tabs.includes(focus)?'tab':(subs.includes(focus)?'sub':'');
+     if(!group){focus=subs[0]||tabs[tabIndex];group=subs.length?'sub':'tab';}
+     const now=performance.now();
+     if(!state.menuRepeatAt||now-state.menuRepeatAt>220){
+       let dx=(pressed(gp,14)||ax<-.55)?-1:((pressed(gp,15)||ax>.55)?1:0);
+       let dy=(pressed(gp,12)||ay<-.55)?-1:((pressed(gp,13)||ay>.55)?1:0);
+       if(dx){tabIndex=(tabIndex+dx+tabs.length)%tabs.length;tabs[tabIndex]?.click();focus=subs[0]||tabs[tabIndex];focus?.focus({preventScroll:true});state.menuRepeatAt=now;}
+       else if(dy&&subs.length){let i=subs.indexOf(focus);if(i<0)i=0;i=(i+dy+subs.length)%subs.length;focus=subs[i];focus.focus({preventScroll:true});state.menuRepeatAt=now;}
+     }
+     if(edge(gp,0)){
+       let target=document.activeElement;
+       if(!menuUI.contains(target)||!target.matches('button'))target=subs[0]||tabs[tabIndex];
+       if(target)target.click();
+     }
+     // Do not pass menu button presses into basketball move/shoot bindings.
+     state.prev=gp.buttons.map(b=>!!(b&&(b.pressed||b.value>.55)));
+     state.rsX=dead(gp.axes[2]||0);state.rsY=dead(gp.axes[3]||0);
+     try{jx=0;jz=0;keys.shift=false}catch(e){}
+     return;
+   }
    try{jx=ax;jz=ay;keys.shift=!!((gp.buttons[7]&&gp.buttons[7].value>.2)||pressed(gp,10))}catch(e){}
-   if(window.GH_handleMenuPad&&window.GH_handleMenuPad('local',gp.axes,gp.buttons.map(b=>!!(b&&(b.pressed||b.value>.55))))) { state.prev=gp.buttons.map(b=>!!(b&&(b.pressed||b.value>.55))); return; }
    // □ Square: hold to charge a shot, release to shoot.
    const shoot=pressed(gp,2);
    if(shoot&&!state.shoot){state.shoot=true;try{startCharge()}catch(e){}}
@@ -2644,7 +2671,6 @@ upd=function(dt){const r=_u(dt);if(H.down&&(S!=='dk'||dk!==H.dk))H.down=false;re
   const ax=dead(+axes[0]||0),ay=dead(+axes[1]||0);
   try{jx=ax;jz=ay;keys.shift=!!((+data.triggers?.[1]||0)>.2||!!buttons[10])}catch(e){}
   const edge=i=>!!buttons[i]&&!prev[i];
-  if(window.GH_handleMenuPad&&window.GH_handleMenuPad('remote',axes,buttons.map(Boolean))){prev=buttons.map(Boolean);return;}
   const isShoot=!!buttons[2];
   if(isShoot&&!shoot){shoot=true;try{startCharge()}catch(e){}}
   if(!isShoot&&shoot){shoot=false;try{if(typeof release==='function')release()}catch(e){}}
@@ -2681,37 +2707,3 @@ upd=function(dt){const r=_u(dt);if(H.down&&(S!=='dk'||dk!==H.dk))H.down=false;re
 </script>
 
 </body></html>
-
-
-<!-- PS5 / Remote Play main-menu confirm compatibility -->
-<script id="gh-ps5-menu-confirm-fix">
-(()=>{
- 'use strict';
- const menu=document.getElementById('mm');
- const tabs=()=>Array.from(document.querySelectorAll('#xm #xtabs button'));
- const visible=()=>!!(menu && getComputedStyle(menu).display!=='none' && document.querySelector('#xm'));
- const states={local:{x:false,left:false,right:false},remote:{x:false,left:false,right:false}};
- function handle(source,axes,buttons){
-  const st=states[source], a=axes||[], b=buttons||[];
-  const down=(i)=>!!b[i];
-  const x=down(0), left=down(14)||(+a[0]||0)<-.55, right=down(15)||(+a[0]||0)>.55;
-  if(!visible()) {st.x=x;st.left=left;st.right=right;return false;}
-  // In the custom main menu, controller input is UI input, never a basketball move.
-  try{jx=0;jz=0;keys.shift=false}catch(e){}
-  const list=tabs();
-  if(list.length){
-   let idx=Math.max(0,list.findIndex(el=>el.classList.contains('on')));
-   if(left&&!st.left){idx=(idx+list.length-1)%list.length;list[idx].click()}
-   if(right&&!st.right){idx=(idx+1)%list.length;list[idx].click()}
-  }
-  if(x&&!st.x){
-   const go=document.querySelector('#xm #xgo');
-   if(go){go.click();go.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,view:window}));}
-  }
-  if(down(1)&&!st.circle){const close=document.getElementById('mmq');if(close)close.click();else {const c=document.getElementById('mmc');if(c)c.click()}}
-  st.x=x;st.left=left;st.right=right;st.circle=down(1);
-  return true;
- }
- window.GH_handleMenuPad=handle;
-})();
-</script>

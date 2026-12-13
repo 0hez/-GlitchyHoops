@@ -2543,11 +2543,6 @@ const mk=makeRig;makeRig=()=>hook(mk());
 hook(rig);hook(dfr);look.hair=fix(look.hair);const sel=document.querySelector('[data-k=hair]');sel.value=look.hair;applyLook();
 dfr.apply(Object.assign({},dfr.last||look,{hair:'h08'}));
 
-/* one-hand tomahawk from the clip: lead knee up, trail leg back */
-const nd=nextDunk;nextDunk=c=>{const p=window.__dpool;window.__dpool=['tom'];const d=nd(c);window.__dpool=p;return Object.assign(d,{vid:1,two:0,hang:0})};
-const da=dkArms;dkArms=function(){da();const d=dk;if(!d||!d.D.vid)return;const w=sm((d.u-.24)/.09)*(1-sm((d.u-.68)/.14));
- Lg.forEach(l=>{const lead=l.s<0;l.th.rotation.x=lerp(l.th.rotation.x,lead?1.3:-.5,w);l.kn.rotation.x=lerp(l.kn.rotation.x,lead?-1.55:-.85,w);l.th.rotation.z=lerp(l.th.rotation.z,.12*l.s,w)})};
-
 /* the clip's possession, in order: [seconds, stick x, stick z, move] */
 const SEQ=[[.5,0,0],[.45,1,.15,'x'],[.5,.8,0,'x'],[.55,.2,0,'l'],[.55,-1,.2,'x'],[.6,-.9,0,'b'],[.55,-.4,.1,'l'],[.45,.5,0,'x'],[.45,-.3,0,'x'],[.7,-1,-.25],[.5,-.3,-1]];
 let q=null;const end=()=>{q=null;jx=jz=0};
@@ -2572,6 +2567,41 @@ function meter(){if(S!=='dk'||!dk||window.CPUP||!window.dkMeterOn){cv.style.disp
  cv.style.display='block';cv.style.left=(.5*W.x+.5)*innerWidth-90+'px';cv.style.top=(.5-.5*W.y)*innerHeight-50+'px';
  const p=window.dkPress!=null?window.dkPress:window.dkProg(),line=(a,b,c,w)=>{g.strokeStyle=c;g.lineWidth=w;g.beginPath();g.arc(125,90,100,PI*(.72+.56*a),PI*(.72+.56*b));g.stroke()};
  g.clearRect(0,0,80,180);g.lineCap='round';line(0,1,'#000a',13);line(.72,.94,'#39ff14',9);line(0,cl(p,.01,1),'#fff',5)}
+})();
+</script>
+<script>(function(){
+/* two maps only */
+MAPS.length=0;MAPS.push({id:'island',name:'Palm Island',sub:'Blue court · palms and open ocean'},{id:'orbit',name:'Orbit Arena',sub:'Full court set floating above Earth'});
+MG.island=['wild','🏝','ISLAND','DAY'];MG.orbit=['city','🚀','SPACE','NIGHT'];
+LIT.island={fog:12574975,fd:.0022,sc:16774368,si:1.7,sp:sp3(-.4,.8,-.4),hi:1,hs:13625599,hg:12099712};
+LIT.orbit={fog:8,fd:.0006,sc:16777215,si:1.3,sp:sp3(.3,.8,.4),hi:.85,hs:11189247,hg:3355477};
+BUILD.island=()=>{const g=mkG([[0,'#1f6fd6'],[.42,'#7cc4ff'],[.5,'#e8f7ff'],[1,'#e8f7ff']],0,courtTex('#29509c','#29509c','PALM ISLAND','#fff','paint'),null);
+ const sea=g.ad(new R.CircleGeometry(600,48),M(1473968,.15,.35),0,-.5,0),sand=g.ad(new R.CylinderGeometry(27,31,1,48),M(15455390,.95),0,-.47,-2),foam=g.ad(new R.RingGeometry(30,32.5,64),bm2(16777215),0,-.45,-2);
+ sea.rotation.x=foam.rotation.x=-PI/2;sea.castShadow=foam.castShadow=!1;g.ad(new R.BoxGeometry(17,.1,21),M(2641052,.8),0,.04,-1.25);
+ [[-11,-12,2],[11,-13,2.1],[-13,-3,1.7],[13,-4,1.8],[-12,7,1.6],[12,8,1.9],[-18,-18,2.3],[18,-17,2.2],[-6,-21,1.9],[7,-22,2],[-21,4,2],[22,2,1.7]].forEach((p,i)=>palm(g,p[0],p[1],p[2],i*1.7));
+ MST.push(()=>{if(g.visible)sea.position.y=-.5+.08*Math.sin(1.3*tm)});return g};
+BUILD.orbit=()=>{const g=mkG([[0,'#000004'],[1,'#0a0624']],1,courtTex('#171a33','#5b2bd6','ORBIT ARENA','#7df9ff','paint'),null);
+ starField(g,2200,150,460,2.2);const earth=g.ad(new R.SphereGeometry(90,40,28),M(2119615,.7,0,{emissive:668250}),-70,-60,-230);
+ for(let i=0;i<60;i++){const v=V(Math.random()-.5,Math.random()-.3,Math.random()).normalize().multiplyScalar(88),l=new R.Mesh(new R.SphereGeometry(6+14*Math.random(),8,6),M(3112272,.9,0,{emissive:533000}));l.position.copy(v);l.scale.setScalar(.45);earth.add(l)}
+ new R.GLTFLoader().load('./basketball_court_set.glb',o=>{const s=.01344,c=o.scene,cut=[];c.updateMatrixWorld(!0);
+  c.traverse(m=>{if(!m.isMesh)return;const p=(new R.Box3).setFromObject(m).getCenter(V());if(p.z>900||p.x<-3000&&p.y>9)cut.push(m);else m.receiveShadow=!0});
+  cut.forEach(m=>m.parent.remove(m));c.scale.setScalar(s);c.rotation.y=-PI/2;c.position.set(-68*s,RY-297*s,-8.9+3096*s);g.add(c)},void 0,()=>ban('UPLOAD basketball_court_set.glb','#ff6b6b'));
+ MST.push(t=>{if(g.visible)earth.rotation.y+=.02*t});return g};
+const sm0=setMap;setMap=t=>{if(!LIT[t]||(t!=='island'&&t!=='orbit'))t='island';sm0(t);const l=LIT[t];sn.fog.color.setHex(l.fog);sn.fog.density=l.fd;sun.color.setHex(l.sc);sun.intensity=l.si;sun.position.copy(l.sp);hemi.intensity=l.hi;hemi.color.setHex(l.hs);hemi.groundColor.setHex(l.hg)};
+setMap(Math.random()<.5?'island':'orbit');
+
+/* dunk packages: [move, extra] */
+const PK=[['tom'],['ham'],['wm'],['cr'],['dc'],['ss'],['pw'],['bk'],['bs3'],['bs4'],['tom',1],['pw',1],['ham',1],['pw',.5],['wm',1]];
+const nd=nextDunk;let last=-1;nextDunk=c=>{let i;do i=Math.random()*PK.length|0;while(i===last);last=i;const[k,spin]=PK[i],o=window.__dpool;window.__dpool=[k];const d=nd(c);window.__dpool=o;
+ d.H+=.08;d.pw=3;if(spin){const dir=Math.random()<.5?-1:1;d.sp=u=>dir*2*PI*spin*sm(cl(u,0,1));d.hang=0;d.n=(spin<1?'180 ':'360 ')+d.n}return d};
+
+/* no side dunks; dunk from anywhere; every dunk finishes */
+Object.defineProperty(window,'__dunkSide',{configurable:!0,get:()=>0,set(){}});
+window.dkEval=()=>!0;
+const dd=doDunk;doDunk=function(){if(S!=='dr'&&S!=='ch')return;const x=P.position.x,z=P.position.z,d=Math.hypot(x,z-hz),a=cl(Math.atan2(x,z-hz),-.45,.45),far=d>5.6;
+ window.__dunkDir=[Math.sin(a),Math.cos(a)];if(far)P.position.set(5.6*Math.sin(a),P.position.y,hz+5.6*Math.cos(a));
+ const before=dk;try{dd()}finally{window.__dunkDir=null;if(far)P.position.set(x,P.position.y,z)}
+ if(dk&&dk!==before){dk.x0=x;dk.z0=z;dk.ta=cl(Math.hypot(dk.tx-x,dk.tz-z)/8,.18,1);dk.T=dk.ta+dk.Ta}};
 })();
 </script>
 </body></html>

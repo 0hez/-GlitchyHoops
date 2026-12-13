@@ -27,7 +27,7 @@ button,select,input{font:inherit}#gear{position:fixed;top:max(12px,env(safe-area
 #nb{position:fixed;left:50%;bottom:6%;width:min(92vw,520px);height:96px;margin-left:calc(min(92vw,520px)/-2);z-index:6;pointer-events:none;opacity:0;transform:translateY(40px) scale(.9);transition:all .5s cubic-bezier(.2,1.3,.4,1);background:linear-gradient(180deg,#f4e3a1,#c9962b 35%,#7a5410 70%,#e8c766);clip-path:polygon(4% 0,100% 0,96% 100%,0 100%);padding:4px}
 #nb.on{opacity:1;transform:none}#nb>div{height:100%;background:linear-gradient(180deg,#111,#000 60%,#1b1405);clip-path:polygon(4% 0,100% 0,96% 100%,0 100%);display:flex;align-items:center;justify-content:space-between;padding:0 7% 0 9%;font:italic 900 34px Impact,system-ui;color:#fff}
 #nb small{display:block;font:800 13px system-ui;letter-spacing:2px;color:#f1d27a}#nb em{font:900 30px Impact;color:#f1d27a;text-align:center;line-height:1}#nb em i{display:block;font:800 11px system-ui;color:#fff}
-#mm{position:fixed;inset:0;z-index:30;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:20px;background:#000;text-align:center;overflow:auto;touch-action:pan-y}
+#mm{position:fixed;inset:0;z-index:30;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:20px;background:linear-gradient(90deg,rgba(0,0,0,.94) 0%,rgba(0,0,0,.76) 48%,rgba(0,0,0,.24) 100%);text-align:center;overflow:auto;touch-action:pan-y}
 #mm>*{position:relative;z-index:1}#mm h1{margin:0;font:italic 900 clamp(46px,14vw,92px) Impact,system-ui;letter-spacing:3px;background:linear-gradient(180deg,#fff6c9,#f1b92f 45%,#8a5a0c);-webkit-background-clip:text;color:transparent;filter:drop-shadow(0 4px 0 #000) drop-shadow(3px 0 #0ff) drop-shadow(-3px 0 #f0f) drop-shadow(0 0 24px #7a3cff);animation:mmf 3s ease-in-out infinite}
 @keyframes mmf{50%{transform:translateY(-6px) scale(1.02)}}#mm h2{margin:0 0 10px;font:800 14px system-ui;letter-spacing:6px;color:#ff9f4a}
 .mmb{width:min(86vw,360px);padding:18px 20px;border:2px solid #f1d27a;border-radius:6px;transform:skewX(-8deg);background:linear-gradient(110deg,#1a1230,#2c1b55 60%,#4a2a8a);color:#fff;font:italic 900 26px Impact,system-ui;letter-spacing:3px;box-shadow:0 0 18px #7a3cff66,inset 0 0 14px #0008;cursor:pointer;transition:.15s}
@@ -2637,19 +2637,45 @@ upd=function(dt){const r=_u(dt);if(H.down&&(S!=='dk'||dk!==H.dk))H.down=false;re
  function releaseDunk(){if(!dunk)return;dunk=false;try{window.dispatchEvent(new MouseEvent('mouseup',{bubbles:true,cancelable:true,view:window}))}catch(e){}}
  function reset(){try{jx=0;jz=0;keys.shift=false}catch(e){}if(shoot){shoot=false;try{release()}catch(e){}}releaseDunk();prev=[];rsX=rsY=0}
  function tap(kind,side){try{if(kind==='cross')doMove('x',side);else if(kind==='behind')doMove('b');else if(kind==='step')doStepBack();else if(kind==='hesitate')doMove('t',0);else if(kind==='pound')doPound()}catch(e){console.warn('Remote controller action:',e)}}
+ function visible(el){if(!el||!el.isConnected)return false;const r=el.getBoundingClientRect(),cs=getComputedStyle(el);return r.width>0&&r.height>0&&cs.display!=='none'&&cs.visibility!=='hidden'&&Number(cs.opacity)!==0}
+ function activateUI(){
+  const usable=el=>visible(el)&&!el.disabled&&el.getAttribute('aria-disabled')!=='true';
+  const focused=document.activeElement;
+  if(focused&&focused!==document.body&&focused!==document.documentElement&&usable(focused)&&typeof focused.click==='function'){focused.click();return true;}
+  const hovered=[...document.querySelectorAll('button,a,[role=button],input[type=button],input[type=submit],[tabindex]')].filter(el=>usable(el)&&el.matches(':hover'));
+  if(hovered.length){hovered[hovered.length-1].click();return true;}
+  // If a dialog/panel is open, activate its first available action rather than
+  // sending the confirm button to a basketball move.
+  const panels=[...document.querySelectorAll('[role=dialog],dialog,.modal,.panel,.overlay,[aria-modal=true]')].filter(visible).sort((a,b)=>{const za=parseInt(getComputedStyle(a).zIndex)||0,zb=parseInt(getComputedStyle(b).zIndex)||0;return zb-za});
+  for(const panel of panels){const b=[...panel.querySelectorAll('button:not(:disabled),[role=button]:not([aria-disabled=true]),a')].find(usable);if(b){b.click();return true;}}
+  return false;
+ }
  function apply(data){
   if(!paired||!data)return;
   const axes=data.axes||[],buttons=data.buttons||[];
+  // Remote DualSense menu navigation. Use visible, enabled buttons in the main menu.
+  const menu=document.getElementById('mm');
+  const menuOpen=!!(menu&&getComputedStyle(menu).display!=='none');
+  const edge=i=>!!buttons[i]&&!prev[i];
+  if(menuOpen){
+   const items=[...menu.querySelectorAll('button:not(:disabled)')].filter(b=>b.offsetWidth||b.offsetHeight);
+   let idx=Math.max(0,items.indexOf(document.activeElement));
+   const up=edge(12)||dead(+axes[1]||0)<-.65&&Math.abs(dead(+axes[1]||0))>0;
+   const down=edge(13)||dead(+axes[1]||0)>.65;
+   if(up||down){idx=(idx+(down?1:-1)+items.length)%Math.max(1,items.length);items[idx]?.focus();}
+   if(edge(0)){(document.activeElement&&menu.contains(document.activeElement)?document.activeElement:items[0])?.click();}
+   if(edge(1)){document.getElementById('mmq')?.click();}
+   prev=buttons.map(Boolean);return;
+  }
   const ax=dead(+axes[0]||0),ay=dead(+axes[1]||0);
   try{jx=ax;jz=ay;keys.shift=!!((+data.triggers?.[1]||0)>.2||!!buttons[10])}catch(e){}
-  const edge=i=>!!buttons[i]&&!prev[i];
   const isShoot=!!buttons[2];
   if(isShoot&&!shoot){shoot=true;try{startCharge()}catch(e){}}
   if(!isShoot&&shoot){shoot=false;try{if(typeof release==='function')release()}catch(e){}}
   const isDunk=!!buttons[1],dunkButton=document.getElementById('tdk');
   if(isDunk&&!dunk&&dunkButton){dunk=true;try{dunkButton.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true,view:window}))}catch(e){}}
   if(!isDunk&&dunk)releaseDunk();
-  if(edge(0))tap('step');
+  if(edge(0)&&!activateUI())tap('step');
   if(edge(3))tap('behind');
   if(edge(4))tap('pound');
   if(edge(5))tap('hesitate');

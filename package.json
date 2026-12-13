@@ -1,0 +1,9 @@
+{
+  "name": "glitchyhoops-controller-bridge",
+  "version": "1.0.0",
+  "private": true,
+  "description": "GlitchyHoops web game with an iPhone-to-PS5 DualSense WebSocket bridge",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "dependencies": { "ws": "^8.18.0" }
+}

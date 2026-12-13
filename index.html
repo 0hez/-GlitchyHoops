@@ -2567,11 +2567,12 @@ upd=function(dt){const r=_u(dt);if(H.down&&(S!=='dk'||dk!==H.dk))H.down=false;re
    }catch(e){console.warn('Controller move failed:',e)}
  }
  function poll(){
+   if(window.GH_REMOTE_ACTIVE)return;
    if(!navigator.getGamepads){badge.textContent='CONTROLLER API NOT AVAILABLE IN THIS BROWSER';badge.className='unsupported';reset();return}
    let pads=[];
    try{pads=Array.from(navigator.getGamepads()||[])}catch(e){}
    let gp=pads.find(p=>p&&p.connected);
-   if(!gp){state.index=-1;badge.textContent='DUALSENSE: CONNECT + PRESS ANY BUTTON';badge.className='';reset();return}
+   if(!gp){if(window.GH_REMOTE_ACTIVE)return;state.index=-1;badge.textContent='DUALSENSE: CONNECT + PRESS ANY BUTTON';badge.className='';reset();return}
    if(state.index!==gp.index){state.index=gp.index;state.prev=[];badge.textContent='DUALSENSE CONNECTED · LEFT STICK TO MOVE';badge.className='connected'}
    // Standard Gamepad mapping used by most browsers for DualSense controllers.
    const ax=dead(gp.axes[0]||0), ay=dead(gp.axes[1]||0);
@@ -2612,6 +2613,68 @@ upd=function(dt){const r=_u(dt);if(H.down&&(S!=='dk'||dk!==H.dk))H.down=false;re
  window.addEventListener('blur',reset);
  document.addEventListener('visibilitychange',()=>{if(document.hidden)reset()});
  setInterval(poll,16);
+})();
+</script>
+
+
+<!-- GlitchyHoops phone-to-PS5 controller bridge -->
+<style>
+#gh-gamepad-status{display:none!important}
+#gh-bridge-panel{position:fixed;z-index:100000;left:50%;top:max(10px,env(safe-area-inset-top));transform:translateX(-50%);width:min(310px,calc(100vw - 24px));padding:9px 12px;border:1px solid #6ee7ff88;border-radius:13px;background:#07111beF;color:#fff;text-align:center;font:700 11px/1.35 system-ui;box-shadow:0 5px 20px #0009;pointer-events:none}
+#gh-bridge-panel strong{display:block;color:#ffd166;font:900 25px/1.1 Impact,system-ui;letter-spacing:4px;margin:3px 0}
+#gh-bridge-panel small{display:block;color:#a9c7da;font:600 9px/1.35 system-ui;letter-spacing:.4px}
+#gh-bridge-panel .ghb-ok{color:#8dffb3}
+</style>
+<div id="gh-bridge-panel">PHONE CONTROLLER BRIDGE <strong id="gh-bridge-code">CONNECTING</strong><small id="gh-bridge-status">Open /controller on your iPhone and enter this code.</small></div>
+<script id="gh-phone-bridge">
+(()=>{
+ 'use strict';
+ const panel=document.getElementById('gh-bridge-panel'),codeEl=document.getElementById('gh-bridge-code'),statusEl=document.getElementById('gh-bridge-status');
+ const dead=v=>Math.abs(v)<.18?0:Math.max(-1,Math.min(1,v));
+ let ws=null,room='',paired=false,prev=[],shoot=false,dunk=false,rsX=0,rsY=0,lastMove=0,lastPacket=0;
+ const setStatus=(t,ok=false)=>{statusEl.textContent=t;statusEl.className=ok?'ghb-ok':''};
+ function send(obj){if(ws&&ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify(obj))}
+ function releaseDunk(){if(!dunk)return;dunk=false;try{window.dispatchEvent(new MouseEvent('mouseup',{bubbles:true,cancelable:true,view:window}))}catch(e){}}
+ function reset(){try{jx=0;jz=0;keys.shift=false}catch(e){}if(shoot){shoot=false;try{release()}catch(e){}}releaseDunk();prev=[];rsX=rsY=0}
+ function tap(kind,side){try{if(kind==='cross')doMove('x',side);else if(kind==='behind')doMove('b');else if(kind==='step')doStepBack();else if(kind==='hesitate')doMove('t',0);else if(kind==='pound')doPound()}catch(e){console.warn('Remote controller action:',e)}}
+ function apply(data){
+  if(!paired||!data)return;
+  const axes=data.axes||[],buttons=data.buttons||[];
+  const ax=dead(+axes[0]||0),ay=dead(+axes[1]||0);
+  try{jx=ax;jz=ay;keys.shift=!!((+data.triggers?.[1]||0)>.2||!!buttons[10])}catch(e){}
+  const edge=i=>!!buttons[i]&&!prev[i];
+  const isShoot=!!buttons[2];
+  if(isShoot&&!shoot){shoot=true;try{startCharge()}catch(e){}}
+  if(!isShoot&&shoot){shoot=false;try{if(typeof release==='function')release()}catch(e){}}
+  const isDunk=!!buttons[1],dunkButton=document.getElementById('tdk');
+  if(isDunk&&!dunk&&dunkButton){dunk=true;try{dunkButton.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true,view:window}))}catch(e){}}
+  if(!isDunk&&dunk)releaseDunk();
+  if(edge(0))tap('step');
+  if(edge(3))tap('behind');
+  if(edge(4))tap('pound');
+  if(edge(5))tap('hesitate');
+  if(edge(14))tap('cross',-1);
+  if(edge(15))tap('cross',1);
+  if(edge(12))tap('behind');
+  if(edge(13))tap('step');
+  const rx=dead(+axes[2]||0),ry=dead(+axes[3]||0),now=performance.now();
+  if(now-lastMove>220){if(rx<-.62&&rsX>=-.62){tap('cross',-1);lastMove=now}else if(rx>.62&&rsX<=.62){tap('cross',1);lastMove=now}else if(ry<-.72&&rsY>=-.72){tap('behind');lastMove=now}else if(ry>.72&&rsY<=.72){tap('step');lastMove=now}}
+  rsX=rx;rsY=ry;prev=buttons.map(Boolean);
+ }
+ function connect(){
+  const proto=location.protocol==='https:'?'wss:':'ws:';
+  try{ws=new WebSocket(proto+'//'+location.host+'/ws')}catch(e){setStatus('Could not open bridge connection.');return}
+  ws.onopen=()=>send({type:'join',role:'game'});
+  ws.onmessage=ev=>{let m;try{m=JSON.parse(ev.data)}catch(e){return}
+   if(m.type==='room'){room=m.code;codeEl.textContent=room;setStatus('On your iPhone, open this site + /controller and enter the code above.')}
+   if(m.type==='paired'){paired=true;window.GH_REMOTE_ACTIVE=true;setStatus('IPHONE CONTROLLER CONNECTED · READY TO PLAY',true);codeEl.textContent=room+' · LINKED'}
+   if(m.type==='controller-left'){paired=false;window.GH_REMOTE_ACTIVE=false;reset();setStatus('Phone controller disconnected. Reconnect at /controller.')}
+   if(m.type==='input')apply(m.data);
+  };
+  ws.onclose=()=>{paired=false;window.GH_REMOTE_ACTIVE=false;reset();codeEl.textContent='RECONNECTING';setStatus('Bridge disconnected. Reconnecting…');setTimeout(connect,1800)};
+  ws.onerror=()=>setStatus('Connection error. Check the Render deployment.');
+ }
+ window.addEventListener('blur',reset);document.addEventListener('visibilitychange',()=>{if(document.hidden)reset()});connect();
 })();
 </script>
 

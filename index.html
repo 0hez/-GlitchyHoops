@@ -27,7 +27,7 @@ button,select,input{font:inherit}#gear{position:fixed;top:max(12px,env(safe-area
 #nb{position:fixed;left:50%;bottom:6%;width:min(92vw,520px);height:96px;margin-left:calc(min(92vw,520px)/-2);z-index:6;pointer-events:none;opacity:0;transform:translateY(40px) scale(.9);transition:all .5s cubic-bezier(.2,1.3,.4,1);background:linear-gradient(180deg,#f4e3a1,#c9962b 35%,#7a5410 70%,#e8c766);clip-path:polygon(4% 0,100% 0,96% 100%,0 100%);padding:4px}
 #nb.on{opacity:1;transform:none}#nb>div{height:100%;background:linear-gradient(180deg,#111,#000 60%,#1b1405);clip-path:polygon(4% 0,100% 0,96% 100%,0 100%);display:flex;align-items:center;justify-content:space-between;padding:0 7% 0 9%;font:italic 900 34px Impact,system-ui;color:#fff}
 #nb small{display:block;font:800 13px system-ui;letter-spacing:2px;color:#f1d27a}#nb em{font:900 30px Impact;color:#f1d27a;text-align:center;line-height:1}#nb em i{display:block;font:800 11px system-ui;color:#fff}
-#mm{position:fixed;inset:0;z-index:30;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:20px;background:linear-gradient(90deg,rgba(0,0,0,.94) 0%,rgba(0,0,0,.76) 48%,rgba(0,0,0,.24) 100%);text-align:center;overflow:auto;touch-action:pan-y}
+#mm{position:fixed;inset:0;z-index:30;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:20px;background:#000;text-align:center;overflow:auto;touch-action:pan-y}
 #mm>*{position:relative;z-index:1}#mm h1{margin:0;font:italic 900 clamp(46px,14vw,92px) Impact,system-ui;letter-spacing:3px;background:linear-gradient(180deg,#fff6c9,#f1b92f 45%,#8a5a0c);-webkit-background-clip:text;color:transparent;filter:drop-shadow(0 4px 0 #000) drop-shadow(3px 0 #0ff) drop-shadow(-3px 0 #f0f) drop-shadow(0 0 24px #7a3cff);animation:mmf 3s ease-in-out infinite}
 @keyframes mmf{50%{transform:translateY(-6px) scale(1.02)}}#mm h2{margin:0 0 10px;font:800 14px system-ui;letter-spacing:6px;color:#ff9f4a}
 .mmb{width:min(86vw,360px);padding:18px 20px;border:2px solid #f1d27a;border-radius:6px;transform:skewX(-8deg);background:linear-gradient(110deg,#1a1230,#2c1b55 60%,#4a2a8a);color:#fff;font:italic 900 26px Impact,system-ui;letter-spacing:3px;box-shadow:0 0 18px #7a3cff66,inset 0 0 14px #0008;cursor:pointer;transition:.15s}
@@ -2577,6 +2577,7 @@ upd=function(dt){const r=_u(dt);if(H.down&&(S!=='dk'||dk!==H.dk))H.down=false;re
    // Standard Gamepad mapping used by most browsers for DualSense controllers.
    const ax=dead(gp.axes[0]||0), ay=dead(gp.axes[1]||0);
    try{jx=ax;jz=ay;keys.shift=!!((gp.buttons[7]&&gp.buttons[7].value>.2)||pressed(gp,10))}catch(e){}
+   if(window.GH_handleMenuPad&&window.GH_handleMenuPad('local',gp.axes,gp.buttons.map(b=>!!(b&&(b.pressed||b.value>.55))))) { state.prev=gp.buttons.map(b=>!!(b&&(b.pressed||b.value>.55))); return; }
    // □ Square: hold to charge a shot, release to shoot.
    const shoot=pressed(gp,2);
    if(shoot&&!state.shoot){state.shoot=true;try{startCharge()}catch(e){}}
@@ -2637,57 +2638,20 @@ upd=function(dt){const r=_u(dt);if(H.down&&(S!=='dk'||dk!==H.dk))H.down=false;re
  function releaseDunk(){if(!dunk)return;dunk=false;try{window.dispatchEvent(new MouseEvent('mouseup',{bubbles:true,cancelable:true,view:window}))}catch(e){}}
  function reset(){try{jx=0;jz=0;keys.shift=false}catch(e){}if(shoot){shoot=false;try{release()}catch(e){}}releaseDunk();prev=[];rsX=rsY=0}
  function tap(kind,side){try{if(kind==='cross')doMove('x',side);else if(kind==='behind')doMove('b');else if(kind==='step')doStepBack();else if(kind==='hesitate')doMove('t',0);else if(kind==='pound')doPound()}catch(e){console.warn('Remote controller action:',e)}}
- function visible(el){if(!el||!el.isConnected)return false;const r=el.getBoundingClientRect(),cs=getComputedStyle(el);return r.width>0&&r.height>0&&cs.display!=='none'&&cs.visibility!=='hidden'&&Number(cs.opacity)!==0}
- let uiIndex=0,uiLastMove=0;
- function uiItems(){
-  const usable=el=>{if(!el||!el.isConnected||el.disabled||el.getAttribute('aria-disabled')==='true')return false;const r=el.getBoundingClientRect(),c=getComputedStyle(el);return r.width>0&&r.height>0&&c.display!=='none'&&c.visibility!=='hidden'&&Number(c.opacity)!==0&&!!(el.offsetWidth||el.offsetHeight)};
-  const roots=[...document.querySelectorAll('[role=dialog],dialog,[aria-modal=true],#pg,#cr,#pn,#player-select-modal,#gh-modal,#mp,#mm,.modal,.overlay')].filter(usable);
-  roots.sort((a,b)=>(parseInt(getComputedStyle(b).zIndex)||0)-(parseInt(getComputedStyle(a).zIndex)||0));
-  const root=roots[0]||document;
-  let list=[...root.querySelectorAll('button:not(:disabled),a[href],[role=button]:not([aria-disabled=true]),input:not([type=hidden]):not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex]:not([tabindex="-1"])')].filter(usable);
-  if(!list.length&&root!==document)list=[...document.querySelectorAll('button:not(:disabled),a[href],[role=button]:not([aria-disabled=true]),input:not([type=hidden]):not(:disabled),select:not(:disabled),[tabindex]:not([tabindex="-1"])')].filter(usable);
-  return list;
- }
- function activateUI(){
-  const items=uiItems(),active=document.activeElement;
-  if(active&&active!==document.body&&active!==document.documentElement&&items.includes(active)&&typeof active.click==='function'){active.click();return true;}
-  const hovered=[...document.querySelectorAll('button,a,[role=button],input,select,[tabindex]')].find(el=>el.matches(':hover')&&items.includes(el));
-  if(hovered){hovered.click();return true;}
-  if(items.length){uiIndex=Math.min(uiIndex,items.length-1);const target=items[uiIndex]||items[0];target.focus({preventScroll:true});target.click();return true;}
-  return false;
- }
- function navigateUI(dir){
-  const items=uiItems();if(!items.length)return false;
-  let i=items.indexOf(document.activeElement);if(i<0)i=Math.min(uiIndex,items.length-1);
-  // Prefer spatial navigation in the requested direction; fall back to list order.
-  const cur=items[i],a=cur?.getBoundingClientRect(),cx=a?a.left+a.width/2:0,cy=a?a.top+a.height/2:0;
-  let best=-1,score=Infinity;
-  if(a)items.forEach((el,j)=>{if(j===i)return;const r=el.getBoundingClientRect(),dx=r.left+r.width/2-cx,dy=r.top+r.height/2-cy,primary=dir==='up'?-dy:dir==='down'?dy:dir==='left'?-dx:dx,secondary=dir==='up'||dir==='down'?Math.abs(dx):Math.abs(dy);if(primary>3){const v=primary+secondary*1.8;if(v<score){score=v;best=j}}});
-  if(best<0)best=(i+(dir==='up'||dir==='left'?-1:1)+items.length)%items.length;
-  uiIndex=best;items[best].focus({preventScroll:true});items[best].scrollIntoView?.({block:'nearest',inline:'nearest'});return true;
- }
  function apply(data){
   if(!paired||!data)return;
   const axes=data.axes||[],buttons=data.buttons||[];
-  // Universal remote UI navigation: main menu, dialogs, customization and player/map panels.
-  const edge=i=>!!buttons[i]&&!prev[i];
-  const overlaysOpen=uiItems().some(el=>el.closest('#mm,#pg,#cr,#pn,#player-select-modal,#gh-modal,#mp,[role=dialog],dialog,[aria-modal=true],.modal,.overlay'));
-  const ux=dead(+axes[0]||0),uy=dead(+axes[1]||0),nowUI=performance.now();
-  if(overlaysOpen){
-   if(nowUI-uiLastMove>210){if(edge(12)||uy<-.62){navigateUI('up');uiLastMove=nowUI}else if(edge(13)||uy>.62){navigateUI('down');uiLastMove=nowUI}else if(ux<-.72){navigateUI('left');uiLastMove=nowUI}else if(ux>.72){navigateUI('right');uiLastMove=nowUI}}
-   if(edge(0))activateUI();
-   if(edge(1)){const back=document.querySelector('#pgback,#crb,#ps-back,#player-select-close,#gh-close,#mpx,#mmq,[data-action="back"]');if(back&&back.offsetWidth)back.click();else if(typeof close!=='undefined'&&close?.click)close.click();}
-   prev=buttons.map(Boolean);return;
-  }
-  const ax=ux,ay=uy;
+  const ax=dead(+axes[0]||0),ay=dead(+axes[1]||0);
   try{jx=ax;jz=ay;keys.shift=!!((+data.triggers?.[1]||0)>.2||!!buttons[10])}catch(e){}
+  const edge=i=>!!buttons[i]&&!prev[i];
+  if(window.GH_handleMenuPad&&window.GH_handleMenuPad('remote',axes,buttons.map(Boolean))){prev=buttons.map(Boolean);return;}
   const isShoot=!!buttons[2];
   if(isShoot&&!shoot){shoot=true;try{startCharge()}catch(e){}}
   if(!isShoot&&shoot){shoot=false;try{if(typeof release==='function')release()}catch(e){}}
   const isDunk=!!buttons[1],dunkButton=document.getElementById('tdk');
   if(isDunk&&!dunk&&dunkButton){dunk=true;try{dunkButton.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true,view:window}))}catch(e){}}
   if(!isDunk&&dunk)releaseDunk();
-  if(edge(0)&&!activateUI())tap('step');
+  if(edge(0))tap('step');
   if(edge(3))tap('behind');
   if(edge(4))tap('pound');
   if(edge(5))tap('hesitate');
@@ -2717,3 +2681,37 @@ upd=function(dt){const r=_u(dt);if(H.down&&(S!=='dk'||dk!==H.dk))H.down=false;re
 </script>
 
 </body></html>
+
+
+<!-- PS5 / Remote Play main-menu confirm compatibility -->
+<script id="gh-ps5-menu-confirm-fix">
+(()=>{
+ 'use strict';
+ const menu=document.getElementById('mm');
+ const tabs=()=>Array.from(document.querySelectorAll('#xm #xtabs button'));
+ const visible=()=>!!(menu && getComputedStyle(menu).display!=='none' && document.querySelector('#xm'));
+ const states={local:{x:false,left:false,right:false},remote:{x:false,left:false,right:false}};
+ function handle(source,axes,buttons){
+  const st=states[source], a=axes||[], b=buttons||[];
+  const down=(i)=>!!b[i];
+  const x=down(0), left=down(14)||(+a[0]||0)<-.55, right=down(15)||(+a[0]||0)>.55;
+  if(!visible()) {st.x=x;st.left=left;st.right=right;return false;}
+  // In the custom main menu, controller input is UI input, never a basketball move.
+  try{jx=0;jz=0;keys.shift=false}catch(e){}
+  const list=tabs();
+  if(list.length){
+   let idx=Math.max(0,list.findIndex(el=>el.classList.contains('on')));
+   if(left&&!st.left){idx=(idx+list.length-1)%list.length;list[idx].click()}
+   if(right&&!st.right){idx=(idx+1)%list.length;list[idx].click()}
+  }
+  if(x&&!st.x){
+   const go=document.querySelector('#xm #xgo');
+   if(go){go.click();go.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,view:window}));}
+  }
+  if(down(1)&&!st.circle){const close=document.getElementById('mmq');if(close)close.click();else {const c=document.getElementById('mmc');if(c)c.click()}}
+  st.x=x;st.left=left;st.right=right;st.circle=down(1);
+  return true;
+ }
+ window.GH_handleMenuPad=handle;
+})();
+</script>

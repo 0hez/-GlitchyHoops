@@ -22,23 +22,29 @@ button{width:100%;border:0;border-radius:12px;padding:15px;margin-top:12px;backg
 </main>
 <script>
 (()=>{'use strict';
- const $=id=>document.getElementById(id),room=$('room'),status=$('status'),pad=$('pad'),button=$('connect');let ws=null,joined=false,gamepadIndex=-1,lastSent=0,prev=[],axesPrev=[0,0,0,0],raf=0,wake=null;
+ const $=id=>document.getElementById(id),room=$('room'),status=$('status'),pad=$('pad'),button=$('connect');
+ let ws=null,joined=false,gamepadIndex=-1,lastSent=0,raf=0,wake=null,lastPadSeen=0;
  const say=(t,kind='')=>{status.textContent=t;status.className=kind};
  const setPad=(a,b,c)=>{pad.innerHTML='<span><b>'+a+'</b>Controller</span><span><b>'+b+'</b>Stick</span><span><b>'+c+'</b>Link</span>'};
- function socket(){if(ws&&ws.readyState<=1)return;const proto=location.protocol==='https:'?'wss:':'ws:';ws=new WebSocket(proto+'//'+location.host+'/ws');ws.onopen=()=>{ws.send(JSON.stringify({type:'join',role:'controller',code:room.value.trim()}));say('Connecting to your PS5 game…')};ws.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(_){return}if(m.type==='paired'){joined=true;say('CONNECTED! Your DualSense inputs are being sent to the PS5 game.','ok');setPad('LINKED','SEARCHING','ONLINE');startPolling()}else if(m.type==='error'){say(m.message||'Could not pair. Check the six-digit code.','bad')}else if(m.type==='game-left'){joined=false;say('The game page disconnected. Refresh the game on PS5 and reconnect.','bad')} };ws.onclose=()=>{joined=false;stopPolling();say('Bridge disconnected. Tap CONNECT TO GAME to reconnect.','bad');setPad('—','—','OFFLINE')};ws.onerror=()=>say('Could not connect to the Render bridge.','bad')}
- button.onclick=()=>{room.value=room.value.replace(/\D/g,'').slice(0,6);if(room.value.length!==6){say('Enter the six-digit code displayed on your PS5.','bad');return}try{if(navigator.wakeLock?.request)navigator.wakeLock.request('screen').then(x=>wake=x).catch(()=>{})}catch(_){}socket()};
- room.addEventListener('input',()=>room.value=room.value.replace(/\D/g,'').slice(0,6));
- function getPad(){if(!navigator.getGamepads)return null;let list;try{list=navigator.getGamepads()}catch(_){return null}if(gamepadIndex>=0&&list[gamepadIndex]?.connected)return list[gamepadIndex];return Array.from(list).find(p=>p&&p.connected)||null}
- function startPolling(){if(!raf)raf=requestAnimationFrame(loop)}function stopPolling(){if(raf)cancelAnimationFrame(raf);raf=0;gamepadIndex=-1;prev=[];setPad('—','—','LINKED')}
- function loop(now){raf=requestAnimationFrame(loop);if(!joined||!ws||ws.readyState!==WebSocket.OPEN)return;const gp=getPad();if(!gp){gamepadIndex=-1;setPad('NOT FOUND','—','LINKED');if(now-lastSent>250){ws.send(JSON.stringify({type:'input',data:{axes:[0,0,0,0],buttons:[],triggers:[0,0]}}));lastSent=now}return}
-  gamepadIndex=gp.index;const axes=Array.from(gp.axes||[]).slice(0,4).map(v=>Math.abs(v)<.08?0:+v.toFixed(3));while(axes.length<4)axes.push(0);
-  const buttons=Array.from(gp.buttons||[]).map(b=>!!(b&&(b.pressed||b.value>.55)));const triggers=[+(gp.buttons?.[6]?.value||0).toFixed(2),+(gp.buttons?.[7]?.value||0).toFixed(2)];
-  setPad('DUALSENSE',Math.abs(axes[0])+Math.abs(axes[1])>.12?'MOVING':'READY','ONLINE');
-  if(now-lastSent>28){ws.send(JSON.stringify({type:'input',data:{axes,buttons,triggers}}));lastSent=now}
+ function readPads(){
+  if(!navigator.getGamepads)return [];
+  try{return Array.from(navigator.getGamepads()||[]).filter(p=>p&&p.connected)}catch(_){return []}
  }
- window.addEventListener('gamepadconnected',e=>{gamepadIndex=e.gamepad.index;setPad('DUALSENSE','READY','ONLINE');say('DualSense detected. You are ready to play.','ok')});
- window.addEventListener('gamepaddisconnected',()=>{gamepadIndex=-1;setPad('NOT FOUND','—','LINKED');say('Controller disconnected. Reconnect it in iPhone Bluetooth Settings.','bad')});
- document.addEventListener('visibilitychange',()=>{if(document.hidden&&wake){try{wake.release()}catch(_){}wake=null}});
- if(!navigator.getGamepads)say('This iPhone browser does not expose Gamepad API. Try updating iOS and opening this page in Safari.','bad');
+ function getPad(){const pads=readPads();if(gamepadIndex>=0){const found=pads.find(p=>p.index===gamepadIndex);if(found)return found}return pads[0]||null}
+ function socket(){if(ws&&ws.readyState<=1)return;const proto=location.protocol==='https:'?'wss:':'ws:';ws=new WebSocket(proto+'//'+location.host+'/ws');ws.onopen=()=>{ws.send(JSON.stringify({type:'join',role:'controller',code:room.value.trim()}));say('Connecting to your PS5 game…')};ws.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(_){return}if(m.type==='paired'){joined=true;say('CONNECTED! Controller inputs will be relayed when Safari detects your DualSense.','ok');setPad('SEARCHING','—','ONLINE')}else if(m.type==='error'){say(m.message||'Could not pair. Check the six-digit code.','bad')}else if(m.type==='game-left'){joined=false;say('The game page disconnected. Refresh the game on PS5 and reconnect.','bad')}};ws.onclose=()=>{joined=false;say('Bridge disconnected. Tap CONNECT TO GAME to reconnect.','bad');setPad('—','—','OFFLINE')};ws.onerror=()=>say('Could not connect to the Render bridge.','bad')}
+ button.onclick=()=>{room.value=room.value.replace(/\D/g,'').slice(0,6);if(room.value.length!==6){say('Enter the six-digit code displayed on your PS5.','bad');return}try{if(navigator.wakeLock?.request)navigator.wakeLock.request('screen').then(x=>wake=x).catch(()=>{})}catch(_){}socket();scanNow()};
+ room.addEventListener('input',()=>room.value=room.value.replace(/\D/g,'').slice(0,6));
+ function scanNow(){const gp=getPad();if(gp){gamepadIndex=gp.index;lastPadSeen=performance.now();setPad('DUALSENSE','READY',joined?'ONLINE':'WAITING');say('DualSense detected by Safari. You are ready to play.','ok')}else if(!lastPadSeen){setPad('NOT FOUND','—',joined?'LINKED':'WAITING');say('Safari has not detected a controller yet. Keep this page open, then press any button on the DualSense. Check iPhone Settings > Bluetooth if it still does not appear.','bad')}}
+ function loop(now){raf=requestAnimationFrame(loop);const gp=getPad();if(!gp){gamepadIndex=-1;if(joined){setPad('NOT FOUND','—','LINKED');if(ws?.readyState===WebSocket.OPEN&&now-lastSent>250){ws.send(JSON.stringify({type:'input',data:{axes:[0,0,0,0],buttons:[],triggers:[0,0]}}));lastSent=now}}return}
+  gamepadIndex=gp.index;lastPadSeen=now;const axes=Array.from(gp.axes||[]).slice(0,4).map(v=>Math.abs(v)<.08?0:+v.toFixed(3));while(axes.length<4)axes.push(0);
+  const buttons=Array.from(gp.buttons||[]).map(b=>!!(b&&(b.pressed||b.value>.55)));const triggers=[+(gp.buttons?.[6]?.value||0).toFixed(2),+(gp.buttons?.[7]?.value||0).toFixed(2)];
+  if(joined){setPad('DUALSENSE',Math.abs(axes[0])+Math.abs(axes[1])>.12?'MOVING':'READY','ONLINE');if(ws?.readyState===WebSocket.OPEN&&now-lastSent>24){ws.send(JSON.stringify({type:'input',data:{axes,buttons,triggers}}));lastSent=now}}
+  else setPad('DUALSENSE','READY','WAITING');
+ }
+ function start(){if(!raf)raf=requestAnimationFrame(loop)}
+ window.addEventListener('gamepadconnected',e=>{gamepadIndex=e.gamepad.index;lastPadSeen=performance.now();setPad('DUALSENSE','READY',joined?'ONLINE':'WAITING');say('DualSense detected by Safari. You are ready to play.','ok');start()});
+ window.addEventListener('gamepaddisconnected',()=>{gamepadIndex=-1;lastPadSeen=0;setPad('NOT FOUND','—',joined?'LINKED':'WAITING');say('Controller disconnected. Reconnect it in iPhone Bluetooth Settings.','bad')});
+ document.addEventListener('pointerdown',()=>{scanNow();start()},{passive:true});window.addEventListener('focus',()=>{scanNow();start()});document.addEventListener('visibilitychange',()=>{if(!document.hidden){scanNow();start()}else if(wake){try{wake.release()}catch(_){}wake=null}});
+ if(!navigator.getGamepads){say('This browser does not provide Gamepad API access. Update iOS and use Safari.','bad');setPad('UNSUPPORTED','—','WAITING')}else{start();scanNow();setInterval(scanNow,1200)}
 })();
 </script></body></html>

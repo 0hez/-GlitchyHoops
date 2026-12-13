@@ -2638,36 +2638,48 @@ upd=function(dt){const r=_u(dt);if(H.down&&(S!=='dk'||dk!==H.dk))H.down=false;re
  function reset(){try{jx=0;jz=0;keys.shift=false}catch(e){}if(shoot){shoot=false;try{release()}catch(e){}}releaseDunk();prev=[];rsX=rsY=0}
  function tap(kind,side){try{if(kind==='cross')doMove('x',side);else if(kind==='behind')doMove('b');else if(kind==='step')doStepBack();else if(kind==='hesitate')doMove('t',0);else if(kind==='pound')doPound()}catch(e){console.warn('Remote controller action:',e)}}
  function visible(el){if(!el||!el.isConnected)return false;const r=el.getBoundingClientRect(),cs=getComputedStyle(el);return r.width>0&&r.height>0&&cs.display!=='none'&&cs.visibility!=='hidden'&&Number(cs.opacity)!==0}
+ let uiIndex=0,uiLastMove=0;
+ function uiItems(){
+  const usable=el=>{if(!el||!el.isConnected||el.disabled||el.getAttribute('aria-disabled')==='true')return false;const r=el.getBoundingClientRect(),c=getComputedStyle(el);return r.width>0&&r.height>0&&c.display!=='none'&&c.visibility!=='hidden'&&Number(c.opacity)!==0&&!!(el.offsetWidth||el.offsetHeight)};
+  const roots=[...document.querySelectorAll('[role=dialog],dialog,[aria-modal=true],#pg,#cr,#pn,#player-select-modal,#gh-modal,#mp,#mm,.modal,.overlay')].filter(usable);
+  roots.sort((a,b)=>(parseInt(getComputedStyle(b).zIndex)||0)-(parseInt(getComputedStyle(a).zIndex)||0));
+  const root=roots[0]||document;
+  let list=[...root.querySelectorAll('button:not(:disabled),a[href],[role=button]:not([aria-disabled=true]),input:not([type=hidden]):not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex]:not([tabindex="-1"])')].filter(usable);
+  if(!list.length&&root!==document)list=[...document.querySelectorAll('button:not(:disabled),a[href],[role=button]:not([aria-disabled=true]),input:not([type=hidden]):not(:disabled),select:not(:disabled),[tabindex]:not([tabindex="-1"])')].filter(usable);
+  return list;
+ }
  function activateUI(){
-  const usable=el=>visible(el)&&!el.disabled&&el.getAttribute('aria-disabled')!=='true';
-  const focused=document.activeElement;
-  if(focused&&focused!==document.body&&focused!==document.documentElement&&usable(focused)&&typeof focused.click==='function'){focused.click();return true;}
-  const hovered=[...document.querySelectorAll('button,a,[role=button],input[type=button],input[type=submit],[tabindex]')].filter(el=>usable(el)&&el.matches(':hover'));
-  if(hovered.length){hovered[hovered.length-1].click();return true;}
-  // If a dialog/panel is open, activate its first available action rather than
-  // sending the confirm button to a basketball move.
-  const panels=[...document.querySelectorAll('[role=dialog],dialog,.modal,.panel,.overlay,[aria-modal=true]')].filter(visible).sort((a,b)=>{const za=parseInt(getComputedStyle(a).zIndex)||0,zb=parseInt(getComputedStyle(b).zIndex)||0;return zb-za});
-  for(const panel of panels){const b=[...panel.querySelectorAll('button:not(:disabled),[role=button]:not([aria-disabled=true]),a')].find(usable);if(b){b.click();return true;}}
+  const items=uiItems(),active=document.activeElement;
+  if(active&&active!==document.body&&active!==document.documentElement&&items.includes(active)&&typeof active.click==='function'){active.click();return true;}
+  const hovered=[...document.querySelectorAll('button,a,[role=button],input,select,[tabindex]')].find(el=>el.matches(':hover')&&items.includes(el));
+  if(hovered){hovered.click();return true;}
+  if(items.length){uiIndex=Math.min(uiIndex,items.length-1);const target=items[uiIndex]||items[0];target.focus({preventScroll:true});target.click();return true;}
   return false;
+ }
+ function navigateUI(dir){
+  const items=uiItems();if(!items.length)return false;
+  let i=items.indexOf(document.activeElement);if(i<0)i=Math.min(uiIndex,items.length-1);
+  // Prefer spatial navigation in the requested direction; fall back to list order.
+  const cur=items[i],a=cur?.getBoundingClientRect(),cx=a?a.left+a.width/2:0,cy=a?a.top+a.height/2:0;
+  let best=-1,score=Infinity;
+  if(a)items.forEach((el,j)=>{if(j===i)return;const r=el.getBoundingClientRect(),dx=r.left+r.width/2-cx,dy=r.top+r.height/2-cy,primary=dir==='up'?-dy:dir==='down'?dy:dir==='left'?-dx:dx,secondary=dir==='up'||dir==='down'?Math.abs(dx):Math.abs(dy);if(primary>3){const v=primary+secondary*1.8;if(v<score){score=v;best=j}}});
+  if(best<0)best=(i+(dir==='up'||dir==='left'?-1:1)+items.length)%items.length;
+  uiIndex=best;items[best].focus({preventScroll:true});items[best].scrollIntoView?.({block:'nearest',inline:'nearest'});return true;
  }
  function apply(data){
   if(!paired||!data)return;
   const axes=data.axes||[],buttons=data.buttons||[];
-  // Remote DualSense menu navigation. Use visible, enabled buttons in the main menu.
-  const menu=document.getElementById('mm');
-  const menuOpen=!!(menu&&getComputedStyle(menu).display!=='none');
+  // Universal remote UI navigation: main menu, dialogs, customization and player/map panels.
   const edge=i=>!!buttons[i]&&!prev[i];
-  if(menuOpen){
-   const items=[...menu.querySelectorAll('button:not(:disabled)')].filter(b=>b.offsetWidth||b.offsetHeight);
-   let idx=Math.max(0,items.indexOf(document.activeElement));
-   const up=edge(12)||dead(+axes[1]||0)<-.65&&Math.abs(dead(+axes[1]||0))>0;
-   const down=edge(13)||dead(+axes[1]||0)>.65;
-   if(up||down){idx=(idx+(down?1:-1)+items.length)%Math.max(1,items.length);items[idx]?.focus();}
-   if(edge(0)){(document.activeElement&&menu.contains(document.activeElement)?document.activeElement:items[0])?.click();}
-   if(edge(1)){document.getElementById('mmq')?.click();}
+  const overlaysOpen=uiItems().some(el=>el.closest('#mm,#pg,#cr,#pn,#player-select-modal,#gh-modal,#mp,[role=dialog],dialog,[aria-modal=true],.modal,.overlay'));
+  const ux=dead(+axes[0]||0),uy=dead(+axes[1]||0),nowUI=performance.now();
+  if(overlaysOpen){
+   if(nowUI-uiLastMove>210){if(edge(12)||uy<-.62){navigateUI('up');uiLastMove=nowUI}else if(edge(13)||uy>.62){navigateUI('down');uiLastMove=nowUI}else if(ux<-.72){navigateUI('left');uiLastMove=nowUI}else if(ux>.72){navigateUI('right');uiLastMove=nowUI}}
+   if(edge(0))activateUI();
+   if(edge(1)){const back=document.querySelector('#pgback,#crb,#ps-back,#player-select-close,#gh-close,#mpx,#mmq,[data-action="back"]');if(back&&back.offsetWidth)back.click();else if(typeof close!=='undefined'&&close?.click)close.click();}
    prev=buttons.map(Boolean);return;
   }
-  const ax=dead(+axes[0]||0),ay=dead(+axes[1]||0);
+  const ax=ux,ay=uy;
   try{jx=ax;jz=ay;keys.shift=!!((+data.triggers?.[1]||0)>.2||!!buttons[10])}catch(e){}
   const isShoot=!!buttons[2];
   if(isShoot&&!shoot){shoot=true;try{startCharge()}catch(e){}}

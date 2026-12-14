@@ -1603,13 +1603,13 @@ window.ghLayup=function(){
  try{
   if(window.CPUP||S!=='dr'||LU||shotLocked())return false;
   const sp=Math.hypot(vel.x,vel.z),px=P.position.x,pz=P.position.z,dx=-px,dz=hz-pz,d=Math.hypot(dx,dz);
-  if(d>5.4||d<.9||pz-hz<.6)return false;
+  if(d>6.8||d<.9||pz-hz<.6)return false;
   const dot=sp>.3?(vel.x*dx+vel.z*dz)/(sp*d):1;
   if(d>=2.6){if(sp<2.2||dot<.55)return false}else if(dot<-.2)return false;
   const pool=d<2.6?['close','finger','reverse']:d>=4.2?['std','euro','finger']:['std','euro','finger','reverse'];
   const pk=pool.filter(q=>q!==lastSt),style=pk[Math.random()*pk.length|0];lastSt=style;
   const c=ST[style],sd=Math.abs(px)>.35?(px>=0?1:-1):(side>=0?1:-1);/* going in on the right side = right arm (outside hand), left side = left arm */
-  let r1=d<2.6?d:(style==='granny'||style==='floater')?Math.min(d,Math.max(3.2,d-1.2)):Math.min(d,Math.max(2.2,d-.8));
+  let r1=d<2.6?d:Math.min(d,Math.max(style==='close'?2.0:3.2,d-.8));
   r1=Math.max(r1,MINR);
   mv0=sp>1;fdV=vel.clone().setY(0);if(fdV.lengthSq()>0)fdV.normalize();mvF=null;
   ch=0;window.chDir=1;mtShow=0;window._luM=true;
@@ -1625,9 +1625,9 @@ function luStep(dt){
  if(L.go&&L.tg==null&&L.t>=L.ta)L.tg=L.t;
  const T0=L.tg==null?1e9:L.tg,R1=L.r1,R2=Math.min(R1,Math.max(MINR,L.fin)),qj=cl((L.t-T0)/L.tj,0,1),waiting=L.t>=L.ta&&qj<=0;
  let x,z,h=0;
- if(L.t<L.ta){const u=L.t/L.ta,ex=Math.sin(L.a1)*R1,ez=hz+Math.cos(L.a1)*R1,u2=u*u,u3=u2*u,h00=2*u3-3*u2+1,h10=u3-2*u2+u,h01=-2*u3+3*u2,h11=u3-u2,rx=-ex,rz=hz-ez,rl=Math.hypot(rx,rz)||1,vE=Math.max(L.vs,3.2)*.85,m0x=L.vx0*L.ta,m0z=L.vz0*L.ta,m1x=rx/rl*vE*L.ta,m1z=rz/rl*vE*L.ta;x=h00*L.x0+h10*m0x+h01*ex+h11*m1x;z=h00*L.z0+h10*m0z+h01*ez+h11*m1z;L.vE=vE;
+ if(L.t<L.ta){const u=L.t/L.ta,ex=Math.sin(L.a1)*R1,ez=hz+Math.cos(L.a1)*R1,u2=u*u,u3=u2*u,h00=2*u3-3*u2+1,h10=u3-2*u2+u,h01=-2*u3+3*u2,h11=u3-u2,rx=-ex,rz=hz-ez,rl=Math.hypot(rx,rz)||1,vE=Math.max(L.vs,3.6),m0x=L.vx0*L.ta,m0z=L.vz0*L.ta,m1x=rx/rl*vE*L.ta,m1z=rz/rl*vE*L.ta;x=h00*L.x0+h10*m0x+h01*ex+h11*m1x;z=h00*L.z0+h10*m0z+h01*ez+h11*m1z;L.vE=vE;
   if(L.eu){const w=L.eu*Math.sin(2*PI*qa);x+=Math.cos(L.a1)*w;z-=Math.sin(L.a1)*w}}/* euro step: side-step one way, then the other */
- else{const R2b=Math.max(MINR,Math.min(R1-.3,R1-(L.vE||3)*L.tj*.5)),e_=qj*(2-qj),r=R1-(R1-R2b)*e_,an=cl(L.a1+L.drift*sm(qj),-1.5,1.5);x=Math.sin(an)*r;z=hz+Math.cos(an)*r;h=qj<1?L.jh*Math.sin(PI*qj):0}
+ else{const R2b=Math.max(MINR,Math.min(R1-.3,R1-(L.vE||3.6)*L.tj*.6)),e_=qj*(2-qj),r=R1-(R1-R2b)*e_,an=cl(L.a1+L.drift*sm(qj),-1.5,1.5);x=Math.sin(an)*r;z=hz+Math.cos(an)*r;h=qj<1?L.jh*Math.sin(PI*qj):0}
  const sp=cl((L.t-T0-.02)/(L.tj*.58),0,1),gather=sm(cl((L.t-(L.ta-.16))/.16,0,1))*(1-sm(qj*3)),pre=L.t<L.ta||waiting;
  let yaw=0;
  if(st==='spin')yaw=sd*TAU2*sm(sp);/* full 360, back facing the rim at release */
@@ -2911,22 +2911,26 @@ try{const pn=document.getElementById('pn');const n=pn&&pn.querySelector('[data-k
   return r};
 }catch(err){console.warn('flame/speed patch failed',err)}})();
 
-/* ===== BACKPEDAL: moving away from the rim = walk backward facing the rim (legs run in reverse) ===== */
+/* ===== BACKPEDAL: ONLY when the stick is pushed straight back (down). Everything else = original dribble/facing ===== */
 (function(){try{
- window.ghBk=1;
+ window.ghBk=1;let W=0;
  const sm3=x=>{x=x<0?0:x>1?1:x;return x*x*(3-2*x)};
  window.ghFaceMv=function(v,s){
   const ang=Math.atan2(-v.x,-v.z);
   try{
-   if(S!=='dr'||window.CPUP){window.ghBk=1;return ang}
-   const ax=s.x,az=s.z-hz,al=Math.hypot(ax,az)||1,vl=Math.hypot(v.x,v.z)||1;
-   const dot=(v.x*ax+v.z*az)/(vl*al);      /* 1 = running straight away from the rim */
-   const w=sm3((dot-.3)/.45);
-   window.ghBk=1-2*w;                       /* 1 forward ... -1 backpedal */
+   let tw=0;
+   if(S==='dr'&&!window.CPUP){
+    const ex=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0)+jx,ez=(keys.s||keys.arrowdown?1:0)-(keys.w||keys.arrowup?1:0)+jz,m=Math.hypot(ex,ez);
+    if(m>.35){const dn=ez/m;                       /* 1 = stick pointing exactly straight down/back */
+     tw=sm3((dn-.93)/.05)}
+   }
+   W+=(tw-W)*.25;if(W<.01)W=0;
+   window.ghBk=1-2*W;
+   if(W<=0)return ang;
    const toH=Math.atan2(s.x,s.z-hz);
    let d=toH-ang;d=Math.atan2(Math.sin(d),Math.cos(d));
-   return ang+d*w;
-  }catch(e){return ang}
+   return ang+d*W;
+  }catch(e){window.ghBk=1;return ang}
  };
 }catch(err){console.warn('backpedal patch failed',err)}})();
 

@@ -2807,7 +2807,7 @@ const ltex=(u,srgb)=>{const t=tl.load(u);if(srgb)t.encoding=THREE.sRGBEncoding;t
 function mkMat(map,nmap,color,base){const m=new THREE.MeshStandardMaterial({map:map||null,normalMap:nmap||null,color:color||0xffffff,roughness:.88,metalness:0,side:THREE.DoubleSide,skinning:true});
  if(nmap)m.normalScale.set(.8,.8);
  const U={uT:{value:new THREE.Color(1,1,1)},uA:{value:0},uB:{value:base}};m.userData.U=U;
- m.onBeforeCompile=sh=>{Object.assign(sh.uniforms,U);sh.fragmentShader=sh.fragmentShader.replace('void main() {','uniform vec3 uT;uniform float uA;uniform float uB;\nvoid main() {').replace('#include <map_fragment>','#include <map_fragment>\n float gl_=dot(diffuseColor.rgb,vec3(.299,.587,.114));diffuseColor.rgb=mix(diffuseColor.rgb,uT*clamp(gl_/uB,0.,1.7),uA);')};return m}
+ m.onBeforeCompile=sh=>{Object.assign(sh.uniforms,U);sh.fragmentShader=sh.fragmentShader.replace('void main() {','uniform vec3 uT;uniform float uA;uniform float uB;\nvoid main() {').replace('#include <map_fragment>','#include <map_fragment>\n float ghLum=dot(diffuseColor.rgb,vec3(.299,.587,.114));diffuseColor.rgb=mix(diffuseColor.rgb,uT*clamp(ghLum/uB,0.,1.7),uA);')};return m}
 const cache={};
 function build(id,rg){
  const df=DEF[id],g=GD.find(x=>x.name===df.k);if(!g)return null;
